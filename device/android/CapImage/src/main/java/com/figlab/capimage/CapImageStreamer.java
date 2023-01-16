@@ -25,7 +25,6 @@ public class CapImageStreamer {
                 while(readThreadShouldRun) {
                     long time = System.currentTimeMillis();
                     short[] img = CapImage.readImage();
-                    //callback.onCapImage(new CapacitiveImage(time, img));
                     callback.onCapImage(new CapacitiveImage(time, img));
                 }
             }

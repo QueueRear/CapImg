@@ -1,6 +1,8 @@
 package com.figlab.handik;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -11,8 +13,10 @@ import android.os.Environment;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.Size;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.EditText;
 
 import com.figlab.capimage.CapImage;
 import com.figlab.capimage.CapImageStreamer;
@@ -25,18 +29,12 @@ import com.figlab.capimage.TouchTracker.TouchMapCallback;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Timer;
-import java.util.TimerTask;
 
 import com.google.gson.Gson;
 
-public class CapView extends View implements TouchMapCallback, CapImageStreamer.CapImageCallback, UDPResultListener {
+public class CapView extends View implements TouchMapCallback, CapImageStreamer.CapImageCallback {
     private static final String TAG = CapView.class.getSimpleName();
 
 
@@ -52,15 +50,6 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
     private boolean showTouchPoints = false;
     private int viewOffset = 0;
 
-    // TODO: Set your IP
-    private String streamIpAddress = "192.168.1.34";
-    // --------------------------------------------------------
-
-    private DatagramSocket socket;
-    InetAddress addrIp;
-    int port = 7000;
-    PipelineResult pipelineResult = new PipelineResult();
-
     private Gson gson = new Gson();
     private FileWriter writer = null;
 
@@ -68,16 +57,12 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
     private FPSTracker capFPS = new FPSTracker();
 
 
-
     private CapImageStreamer capStreamer = new CapImageStreamer(this);
     private TouchDetector touchDetector = new TouchDetector();
     private TouchTracker touchTracker = new TouchTracker();
     private TouchMap touchMap;
-    private String ipAddress;
 
     private double capPixelSizeInMm;
-
-    private long time;
 
     boolean drawText = false;
 
@@ -86,19 +71,11 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
     public CapView(Context context) {
         super(context);
 
-        //open file
-        //open();
-
         if (Build.PRODUCT.equals("gts210vewifixx")){
             capPixelSizeInMm = 4.022;
         } else {
             throw new UnsupportedOperationException("Your device is not supported. Build.PRODUCT:" + Build.PRODUCT + " Build.ID:" + Build.ID);
         }
-
-
-
-    //pipelineResult = new PipelineResult(new Float[]{50.0f, 100f}, new Float[]{50.0f, 100f}, new Float[]{25.0f, 35f});
-
     }
 
     public CapView(Context context, AttributeSet attrs) {
@@ -115,12 +92,12 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
         new Thread( new Runnable() { @Override public void run() {
             String json = gson.toJson(sample);
             saveToFile(json);
-            //sendPacket(json);
             // Run whatever background code you want here.
         } } ).start();
         if(capImage != null)
             touchTracker.update(touchDetector.findTouchPoints(capImage), CapView.this);
         capFPS.update();
+        // refresh
         postInvalidate();
     }
 
@@ -241,9 +218,6 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
     }
 
 
-
-
-
     private float[] fingerHSV = new float[] {0, 1, 1};
 
     @Override
@@ -255,7 +229,6 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
         if(capImage != null) {
             drawCapImage(canvas);
         }
-
 
 
         if(touchMap != null & showTouchPoints) {
@@ -272,27 +245,15 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
         int statusTextY = 1;
 
         if (showInformation) {
-            canvas.drawText(String.format(Locale.ROOT, "Tablet IP: %s", ipAddress), 0, (statusTextY++) * statusTextHeight, statusTextPaint);
-            canvas.drawText(String.format(Locale.ROOT, "Stream IP: %s", streamIpAddress), 0, (statusTextY++) * statusTextHeight, statusTextPaint);
-            canvas.drawText(String.format(Locale.ROOT, "View offset: %d", viewOffset), 0, (statusTextY++) * statusTextHeight, statusTextPaint);
-            canvas.drawText(String.format(Locale.ROOT, "Read FPS: %.1f", capFPS.fps()), 0, (statusTextY++) * statusTextHeight, statusTextPaint);
+            canvas.drawText(String.format(Locale.ROOT, "Read FPS: %.1f", capFPS.fps()), 0, statusTextY * statusTextHeight, statusTextPaint);
         }
-
-
-        if (pipelineResult != null){
-            drawPipelineResult(canvas);
-        }
-
-
     }
 
     private double distance (double x1, double x2, double y1, double y2){
         return Math.sqrt((x2-x1)*(x2-x1) + (y2-y1)*(y2-y1));
     }
 
-    private void drawPipelineResult(Canvas canvas){
-        //TODO: You may want to updated the drawing based on your IK Model Resutls.
-    }
+
 
     public void onResume() {
         open();
@@ -302,16 +263,6 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
     public void onPause() {
         capStreamer.stop();
         close();
-    }
-
-    public void onVolumeUp() {
-        viewOffset++;
-        invalidate();
-    }
-
-    public void onVolumeDown() {
-        viewOffset--;
-        invalidate();
     }
 
     @Override
@@ -328,6 +279,7 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
         }
     }
 
+    /* New a writer and a file to save data under folder CapacitiveMatrices */
     private void open(){
         File root = new File(Environment.getExternalStorageDirectory().getAbsolutePath(), "CapacitiveMatrices");
         Log.i(TAG, "Save Path: " + root.toString());
@@ -336,7 +288,7 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
                 Log.e(TAG, "Error #001: Folder not created");
             }
         }
-        String filename = "recording_" + System.currentTimeMillis() + "-HandIK.json";
+        String filename = "recording_" + System.currentTimeMillis() + ".json";
         File file = new File(root, filename);
         try {
             writer = new FileWriter(file, true);
@@ -351,66 +303,8 @@ public class CapView extends View implements TouchMapCallback, CapImageStreamer.
         try {
             writer.append(data + "\n");
         } catch (Exception e) {
-            //Log.e(TAG," Error #002: " + e.toString());
+            Log.e(TAG," Error #002: " + e.toString());
         }
     }
 
-    private void sendPacket(String message) {
-
-        if (message.length() == 0)
-            return;
-
-        byte[] messageData = message.getBytes();
-
-        try {
-            if (addrIp != null) {
-                DatagramPacket sendPacket = new DatagramPacket(messageData, 0, messageData.length, addrIp, port);
-                if (socket == null) {
-                    socket = new DatagramSocket(port);
-                }
-                socket.send(sendPacket);
-            }
-        } catch (UnknownHostException e) {
-            Log.e("MainActivity sendPacket", "getByName failed");
-        } catch (IOException e) {
-            Log.e("MainActivity sendPacket", "send failed: " + e.toString());
-        }
-    }
-
-    public void onDestroy() {
-        socket.disconnect();
-        socket.close();
-    }
-
-    public void setIp(String ipAddress) {
-        this.ipAddress = ipAddress;
-    }
-
-    @Override
-    public void onResult(PipelineResult result) {
-        this.pipelineResult = result;
-        time = System.currentTimeMillis();
-        Timer timer = new Timer();
-        timer.schedule(new TimerTask() {
-            @Override
-            public void run() {
-                Log.d(TAG, "run");
-                // Your database code here
-                if (time + 500 < System.currentTimeMillis()){
-                    pipelineResult = new PipelineResult();
-                }
-            }
-        }, 500);
-    }
-
-    public void setStreamIp(String streamIpAddress) {
-        this.streamIpAddress = streamIpAddress;
-
-        try {
-            addrIp = InetAddress.getByName(streamIpAddress);
-
-        } catch (UnknownHostException e) {
-            Log.e(TAG, "Error #010:" + e.toString());
-        }
-    }
 }

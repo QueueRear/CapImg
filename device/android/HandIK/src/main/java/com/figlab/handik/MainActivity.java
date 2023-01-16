@@ -1,12 +1,12 @@
 package com.figlab.handik;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.pm.PackageManager;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.support.v4.app.ActivityCompat;
@@ -26,52 +26,15 @@ public class MainActivity extends Activity {
 
     CapView view;
 
-
-    private String streamIpAddress = "192.168.43.122";
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        WifiManager wifiMgr = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-        WifiInfo wifiInfo = wifiMgr.getConnectionInfo();
-        int ipAdd = wifiInfo.getIpAddress();
-        String ipAddress = Formatter.formatIpAddress(ipAdd);
-        Log.d(TAG, "IP " + ipAddress);
-
         view = new CapView(this);
-        view.setIp(ipAddress);
         setContentView(view);
         showButton();
-        //getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         isStoragePermissionGranted();
-
-        Thread threadUdp = new Thread(new UDPReceiver(7001, view));
-        threadUdp.start();
-
-        // Not Working....
-        //showAskIp();
-        view.setStreamIp(streamIpAddress);
-    }
-
-    public  boolean isStoragePermissionGranted() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                    == PackageManager.PERMISSION_GRANTED) {
-                Log.v(TAG,"Permission is granted");
-                return true;
-            } else {
-
-                Log.v(TAG,"Permission is revoked");
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-                return false;
-            }
-        }
-        else { //permission is automatically granted on sdk<23 upon installation
-            Log.v(TAG,"Permission is granted");
-            return true;
-        }
     }
 
     @Override
@@ -86,7 +49,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        view.onResume();
+//        view.onResume();
     }
 
     @Override
@@ -113,6 +76,7 @@ public class MainActivity extends Activity {
     /* Handle the volume buttons since the touchscreen might not work */
     boolean isVolUp, isVolDown;
 
+    /* Start and stop capture data by pressing VolUp or VolDown since touch detection is disabled */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode();
@@ -124,7 +88,7 @@ public class MainActivity extends Activity {
                     if(isVolDown)
                         finish();
                     else
-                        view.onVolumeUp();
+                        view.onResume();
                 } else if(action == KeyEvent.ACTION_UP) {
                     isVolUp = false;
                 }
@@ -135,7 +99,7 @@ public class MainActivity extends Activity {
                     if(isVolUp)
                         finish();
                     else
-                        view.onVolumeDown();
+                        view.onPause();
                 } else if(action == KeyEvent.ACTION_UP) {
                     isVolDown = false;
                 }
@@ -147,70 +111,84 @@ public class MainActivity extends Activity {
     @Override
     public void onDestroy() {
         super.onDestroy();
-        view.onDestroy();
     }
+
     private void showButton(){
-        //show start and stop button
+        // show start button
         LayoutInflater li = LayoutInflater.from(MainActivity.this);
+        @SuppressLint("InflateParams")
         View buttonLayout = li.inflate(R.layout.button,null);
         RelativeLayout.LayoutParams relLayoutParams=new RelativeLayout.LayoutParams
-                (RelativeLayout.LayoutParams.MATCH_PARENT,RelativeLayout.LayoutParams.MATCH_PARENT);
+                (RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT);
         this.addContentView(buttonLayout,relLayoutParams);
         Button btn_start = buttonLayout.findViewById(R.id.btn_start);
-        Button btn_stop = buttonLayout.findViewById(R.id.btn_stop);
         btn_start.setOnClickListener(new View.OnClickListener(){
             @Override
             public void onClick(View v){
-                Toast.makeText(MainActivity.this,"开始获取数据",Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this,"Start gathering data.",Toast.LENGTH_LONG).show();
                 view.onResume();
             }
         });
-        btn_stop.setOnClickListener(new View.OnClickListener(){
-            @Override
-            public void onClick(View v){
-                Toast.makeText(MainActivity.this,"暂停获取数据",Toast.LENGTH_LONG).show();
-                view.onPause();
+    }
+
+    private boolean isStoragePermissionGranted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    == PackageManager.PERMISSION_GRANTED) {
+                Log.v(TAG,"Permission is granted");
+                return true;
+            } else {
+                Log.v(TAG,"Permission is revoked");
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+                return false;
             }
-        });
-
-
+        }
+        else { //permission is automatically granted on sdk<23 upon installation
+            Log.v(TAG,"Permission is granted");
+            return true;
+        }
     }
-    private void showAskIp() {
-        // get prompts.xml view
-        LayoutInflater li = LayoutInflater.from(MainActivity.this);
-        View inputView = li.inflate(R.layout.text_input_ip, null);
 
-        AlertDialog.Builder alertDialogBuilder = new AlertDialog.Builder(MainActivity.this);
-
-        alertDialogBuilder.setView(inputView);
-
-        final EditText inputStreamIp = inputView.findViewById(R.id.streamip);
-
-        // set dialog message
-        alertDialogBuilder
-                .setTitle("Set streaming IP:")
-                .setCancelable(true)
-                .setPositiveButton(android.R.string.ok,
-                        new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog,int id) {
-                                // get user input and set it to result
-                                // edit text
-                                streamIpAddress = inputStreamIp.getText().toString();
-                                view.setStreamIp(streamIpAddress);
-                            }
-                        })
-                .setNegativeButton("Cancel",
-                        new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog,int id) {
-                                dialog.cancel();
-                            }
-                        });
-
-        // create alert dialog
-        AlertDialog alertDialog = alertDialogBuilder.create();
-
-        // show it
-        alertDialog.show();
-
-    }
+//    private String inputFilename() {
+//        // get prompts.xml view
+//        LayoutInflater li = LayoutInflater.from(MainActivity.this);
+//        View inputView = li.inflate(R.layout.text_input_filename, null);
+//
+//        AlertDialog.Builder alertDialogBuilder = new AlertDialog.Builder(MainActivity.this);
+//
+//        alertDialogBuilder.setView(inputView);
+//
+//        final EditText inputFileName = inputView.findViewById(R.id.filename);
+//
+//        String fileName = "";
+//
+//        // set dialog message
+//        alertDialogBuilder
+//                .setTitle("Set filename:")
+//                .setCancelable(true)
+//                .setPositiveButton("OK",
+//                        new DialogInterface.OnClickListener() {
+//                            public void onClick(DialogInterface dialog, int id) {
+//                                // get user input and set it to result
+//                                // edit text
+//
+//                            }
+//                        })
+//                .setNegativeButton("Cancel",
+//                        new DialogInterface.OnClickListener() {
+//                            public void onClick(DialogInterface dialog,int id) {
+//                                dialog.cancel();
+//                            }
+//                        });
+//
+//        fileName = inputFileName.getText().toString();
+//
+//        // create alert dialog
+//        AlertDialog alertDialog = alertDialogBuilder.create();
+//
+//        // show it
+//        alertDialog.show();
+//
+//        return fileName;
+//    }
 }
