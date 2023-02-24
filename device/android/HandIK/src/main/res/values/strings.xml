@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">HandIK</string>
+    <string name="start">start</string>
+    <string name="filename">volunteer</string>
+    <string name="hint_text">Name Your File</string>
+</resources>
